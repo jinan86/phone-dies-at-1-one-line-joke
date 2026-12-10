@@ -1,65 +1,58 @@
-"""Phone Dies at 1%: One-Line Joke Contest — make.fun bounty entry.
+#!/usr/bin/env python3
+"""Write the one-line joke entry to /output/entry.txt (or local output/)."""
 
-Writes a single one-line joke to ``entry.txt`` inside the output
-directory (``$OUTPUT_DIR`` when set, otherwise ``/output`` when it is
-writable, otherwise a local ``output/`` folder). Pure standard library,
-deterministic, no network access and no randomness.
-
-The entry must be exactly one line of 1-140 characters: the program
-checks the length and the single-line rule before writing anything, so
-an invalid entry fails loudly instead of producing a file the bounty
-would reject.
-"""
-
+import hashlib
 import os
 import sys
-from pathlib import Path
 
-ENTRY = (
-    "My phone died at 1% right after I typed 'on my way' — "
-    "technically true, I was on my way to the charger."
-)
-
-MIN_LENGTH = 1
-MAX_LENGTH = 140
+ENTRY = "My phone died at 1% right after I typed 'on my way' — technically true, I was on my way to the charger."
 
 
-def resolve_output_dir() -> Path:
-    """Pick the output directory, preferring $OUTPUT_DIR, then /output."""
-    env_dir = os.environ.get("OUTPUT_DIR")
-    if env_dir:
-        return Path(env_dir)
-    preferred = Path("/output")
-    try:
-        preferred.mkdir(parents=True, exist_ok=True)
-        probe = preferred / ".write-test"
-        probe.touch()
-        probe.unlink()
-        return preferred
-    except OSError:
-        return Path("output")
-
-
-def validate(entry: str) -> None:
-    """Reject entries that are empty, too long, or span multiple lines."""
-    if not MIN_LENGTH <= len(entry) <= MAX_LENGTH:
-        raise ValueError(
-            f"entry must be {MIN_LENGTH}-{MAX_LENGTH} characters, "
-            f"got {len(entry)}"
-        )
-    if "\n" in entry or "\r" in entry:
-        raise ValueError("entry must be a single line")
+def validate_entry(entry: str) -> None:
+    if not entry:
+        raise ValueError("entry must not be empty")
+    if entry != entry.strip():
+        raise ValueError("entry must not have leading or trailing whitespace")
     if not entry.strip():
         raise ValueError("entry must not be whitespace only")
+    if "\n" in entry or "\r" in entry:
+        raise ValueError("entry must be a single line")
+    if not 1 <= len(entry) <= 140:
+        raise ValueError(f"entry must be 1-140 characters, got {len(entry)}")
+
+
+def output_path() -> str:
+    try:
+        os.makedirs("/output", exist_ok=True)
+        probe = os.path.join("/output", ".write_probe")
+        with open(probe, "w", encoding="utf-8") as fh:
+            fh.write("probe")
+        os.remove(probe)
+        return "/output/entry.txt"
+    except OSError:
+        os.makedirs("output", exist_ok=True)
+        return os.path.join("output", "entry.txt")
+
+
+def verify_written(path: str, expected: str) -> None:
+    """Re-read the written file and confirm it matches the entry exactly."""
+    with open(path, "r", encoding="utf-8", newline="") as fh:
+        content = fh.read()
+    if content != expected + "\n":
+        raise ValueError(f"written content in {path} does not match entry")
+    if len(content.rstrip("\n")) != len(expected):
+        raise ValueError("written entry length mismatch")
 
 
 def main() -> int:
-    validate(ENTRY)
-    out_dir = resolve_output_dir()
-    out_dir.mkdir(parents=True, exist_ok=True)
-    target = out_dir / "entry.txt"
-    target.write_text(ENTRY, encoding="utf-8")
-    print(f"Wrote {len(ENTRY)} characters to {target}")
+    validate_entry(ENTRY)
+    path = output_path()
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(ENTRY + "\n")
+    verify_written(path, ENTRY)
+    with open(path, "rb") as fh:
+        digest = hashlib.sha256(fh.read()).hexdigest()
+    print(f"wrote {path} ({len(ENTRY)} chars) sha256={digest}")
     return 0
 
 
